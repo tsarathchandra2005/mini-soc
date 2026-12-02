@@ -1,0 +1,182 @@
+# Register specification for the mini system-on-chip.
+#
+# This file is the single source of truth. tools/gen_regs.py turns it into
+#   fw/soc/regs.h       C header for firmware
+#   rtl/soc_regs.vh     Verilog macros
+#   docs/registers.md   documentation
+# and checks it against the Verilog sources.
+#
+# Field access types:
+#   rw  = read-write
+#   ro  = read-only (writes are ignored)
+#   wo  = write-only (reads return 0)
+#   w1c = write-one-to-clear (writing 1 clears the bit, writing 0 changes nothing)
+
+[soc]
+name = "mini_soc"
+
+[[memory]]
+name = "RAM"
+base = 0x00000000
+size = 0x00010000
+description = "64 KiB program and data memory."
+
+# ---------------------------------------------------------------- SYSCON
+[[peripheral]]
+name = "SYSCON"
+description = "Simulation control: ends the simulation and reports a result."
+base = 0x00100000
+size = 0x00001000
+rtl_select = "sys"
+
+  [[peripheral.register]]
+  name = "EXIT"
+  offset = 0x00
+  description = "Write 0x5555 to report success, or 0x3333 plus a failure code in the upper half to report failure."
+
+    [[peripheral.register.field]]
+    name = "RESULT"
+    msb = 15
+    lsb = 0
+    access = "wo"
+    description = "0x5555 means pass, 0x3333 means fail."
+
+    [[peripheral.register.field]]
+    name = "CODE"
+    msb = 31
+    lsb = 16
+    access = "wo"
+    description = "Failure code, meaningful only when RESULT is 0x3333."
+
+# ---------------------------------------------------------------- UART
+[[peripheral]]
+name = "UART"
+description = "Serial transmitter: 8 data bits, no parity, 1 stop bit. Offsets without a register read as zero and ignore writes."
+base = 0x10000000
+size = 0x00001000
+rtl_select = "uart"
+
+  [[peripheral.register]]
+  name = "DATA"
+  offset = 0x00
+  description = "Transmit data. A byte written while the transmitter is busy is dropped."
+
+    [[peripheral.register.field]]
+    name = "BYTE"
+    msb = 7
+    lsb = 0
+    access = "wo"
+    description = "Byte to transmit."
+
+  [[peripheral.register]]
+  name = "STATUS"
+  offset = 0x04
+  description = "Transmitter status."
+
+    [[peripheral.register.field]]
+    name = "TX_READY"
+    msb = 0
+    lsb = 0
+    access = "ro"
+    description = "1 when the transmitter can accept another byte."
+
+# ---------------------------------------------------------------- DMA
+[[peripheral]]
+name = "DMA"
+description = "Direct memory access engine: copies bytes within RAM. Offsets without a register read as zero and ignore writes."
+base = 0x10001000
+size = 0x00001000
+rtl_select = "dma"
+
+  [[peripheral.register]]
+  name = "SRC"
+  offset = 0x00
+  rtl_name = "SRC"
+  description = "Source byte address."
+
+    [[peripheral.register.field]]
+    name = "ADDR"
+    msb = 31
+    lsb = 0
+    access = "rw"
+    description = "Address of the first byte to read."
+
+  [[peripheral.register]]
+  name = "DST"
+  offset = 0x04
+  rtl_name = "DST"
+  description = "Destination byte address."
+
+    [[peripheral.register.field]]
+    name = "ADDR"
+    msb = 31
+    lsb = 0
+    access = "rw"
+    description = "Address of the first byte to write."
+
+  [[peripheral.register]]
+  name = "LEN"
+  offset = 0x08
+  rtl_name = "LEN"
+  description = "Number of bytes to copy."
+
+    [[peripheral.register.field]]
+    name = "BYTES"
+    msb = 31
+    lsb = 0
+    access = "rw"
+    description = "Length in bytes. Zero finishes immediately without bus traffic."
+
+  [[peripheral.register]]
+  name = "CTRL"
+  offset = 0x0C
+  rtl_name = "CTRL"
+  description = "Control."
+
+    [[peripheral.register.field]]
+    name = "START"
+    msb = 0
+    lsb = 0
+    access = "wo"
+    description = "Write 1 to start a transfer. Starting while busy sets STATUS.ERROR."
+
+    [[peripheral.register.field]]
+    name = "IRQ_EN"
+    msb = 1
+    lsb = 1
+    access = "rw"
+    description = "Enable the interrupt line (asserted while STATUS.DONE is set)."
+
+  [[peripheral.register]]
+  name = "STATUS"
+  offset = 0x10
+  rtl_name = "STAT"
+  description = "Status."
+
+    [[peripheral.register.field]]
+    name = "BUSY"
+    msb = 0
+    lsb = 0
+    access = "ro"
+    description = "1 while a transfer is running."
+
+    [[peripheral.register.field]]
+    name = "DONE"
+    msb = 1
+    lsb = 1
+    access = "w1c"
+    description = "Set when a transfer finishes. Write 1 to clear."
+
+    [[peripheral.register.field]]
+    name = "ERROR"
+    msb = 2
+    lsb = 2
+    access = "w1c"
+    description = "Set on a rejected start or a bus error. Write 1 to clear."
+
+    [[peripheral.register.field]]
+    name = "IRQ"
+    msb = 3
+    lsb = 3
+    access = "ro"
+    description = "Mirror of the interrupt line (IRQ_EN and DONE)."

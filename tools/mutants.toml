@@ -1,0 +1,161 @@
+# Deliberate bugs ("mutants") for tools/mutate.py (Day 11).
+#
+# Each mutant replaces one exact piece of text in one file. tools/mutate.py
+# applies them one at a time to a temporary copy of the project, runs the
+# hardware-related test platforms, and reports which mutants the tests caught
+# ("killed") and which went unnoticed ("survived").
+#
+#   id          short name, lowercase letters, digits and underscores
+#   file        the file to change, relative to the project folder
+#   find        exact text that must occur exactly once in that file
+#   replace     what it becomes
+#   description the bug in words: what a real designer might have got wrong
+#
+# ''' strings are TOML literal strings: backslashes and quotes are kept as they are.
+# make tools-test checks that every `find` still occurs exactly once, so this
+# list cannot silently go stale when the Verilog changes.
+
+# ---------------------------------------------------------------- DMA engine
+[[mutant]]
+id = "dma_wstrb_src"
+file = "rtl/dma_engine.v"
+description = "Write strobe uses the source byte position instead of the destination."
+find = '''(4'b0001 << dst_ptr[1:0])'''
+replace = '''(4'b0001 << src_ptr[1:0])'''
+
+[[mutant]]
+id = "dma_wstrb_fixed"
+file = "rtl/dma_engine.v"
+description = "Write strobe ignores the byte position: always writes byte lane 0."
+find = '''(4'b0001 << dst_ptr[1:0])'''
+replace = '''4'b0001'''
+
+[[mutant]]
+id = "dma_len_off_by_one"
+file = "rtl/dma_engine.v"
+description = "Last-byte test is off by one, so the engine stops one byte early (or runs on)."
+find = '''if (remaining == 32'd1) begin'''
+replace = '''if (remaining == 32'd2) begin'''
+
+[[mutant]]
+id = "dma_dst_not_advanced"
+file = "rtl/dma_engine.v"
+description = "Destination pointer is not advanced: every byte lands on the first address."
+find = '''dst_ptr   <= dst_ptr + 32'd1;'''
+replace = '''dst_ptr   <= dst_ptr;'''
+
+[[mutant]]
+id = "dma_w1c_plain_write"
+file = "rtl/dma_engine.v"
+description = "DONE is a plain read-write bit instead of write-one-to-clear."
+find = '''if (reg_wdata[1]) done_flag <= 1'b0;'''
+replace = '''done_flag <= reg_wdata[1];'''
+
+[[mutant]]
+id = "dma_w1c_wrong_bit"
+file = "rtl/dma_engine.v"
+description = "Writing 1 to the ERROR bit position clears DONE (wrong bit index)."
+find = '''if (reg_wdata[1]) done_flag <= 1'b0;'''
+replace = '''if (reg_wdata[2]) done_flag <= 1'b0;'''
+
+[[mutant]]
+id = "dma_irq_no_enable"
+file = "rtl/dma_engine.v"
+description = "Interrupt line ignores IRQ_EN."
+find = '''assign irq     = irq_en && done_flag;'''
+replace = '''assign irq     = done_flag;'''
+
+[[mutant]]
+id = "dma_irq_en_not_stored"
+file = "rtl/dma_engine.v"
+description = "Writes to CTRL.IRQ_EN are lost."
+find = '''irq_en <= reg_wdata[1];'''
+replace = '''irq_en <= 1'b0;'''
+
+[[mutant]]
+id = "dma_len0_starts_copy"
+file = "rtl/dma_engine.v"
+description = "Length zero is not special-cased, so it starts a copy that counts down from zero."
+find = '''if (len_reg == 32'd0) begin'''
+replace = '''if (1'b0) begin'''
+
+[[mutant]]
+id = "dma_busy_start_unflagged"
+file = "rtl/dma_engine.v"
+description = "A start while busy is ignored without setting ERROR."
+find = '''
+                            if (busy) begin
+                                err_flag <= 1'b1;'''
+replace = '''
+                            if (busy) begin
+                                err_flag <= err_flag;'''
+
+[[mutant]]
+id = "dma_read_error_ignored"
+file = "rtl/dma_engine.v"
+description = "A bus error on the read is ignored: the engine writes whatever came back."
+find = '''
+                S_RD: if (m_ready) begin
+                    if (m_error) begin'''
+replace = '''
+                S_RD: if (m_ready) begin
+                    if (1'b0) begin'''
+
+# ---------------------------------------------------------------- system-on-chip
+[[mutant]]
+id = "soc_dma_reaches_devices"
+file = "rtl/soc_top.v"
+description = "The bus no longer stops the DMA engine from accessing devices and unmapped addresses."
+find = '''end else if (grant_dma) begin'''
+replace = '''end else if (1'b0) begin'''
+
+[[mutant]]
+id = "soc_arbiter_cpu_priority"
+file = "rtl/soc_top.v"
+description = "Arbiter gives the processor fixed priority, so the DMA engine can starve."
+find = '''(!cpu_req || last_was_cpu)'''
+replace = '''(!cpu_req)'''
+note = '''Survives, and is equivalent in this system: the full SoC run takes exactly the same 1,514,415 cycles as the unchanged design (measured 2 December 2026). PicoRV32 pauses one cycle between its own memory requests, so the DMA engine always gets those gaps and the two masters alternate whatever the rule. Killing it needs a testbench for the arbiter with a master that requests back to back.'''
+
+[[mutant]]
+id = "soc_arbiter_dma_priority"
+file = "rtl/soc_top.v"
+description = "Arbiter gives the DMA engine fixed priority (the processor waits during a copy)."
+find = '''last_was_cpu <= grant_cpu;'''
+replace = '''last_was_cpu <= 1'b1;'''
+
+[[mutant]]
+id = "soc_dma_window_alias"
+file = "rtl/soc_top.v"
+description = "The Day 11 fix is undone: DMA registers repeat through the 4 KiB window."
+find = '''wire dma_reg_hit  = sel_dma  && (b_addr[11:5] == 7'h00);'''
+replace = '''wire dma_reg_hit  = sel_dma;'''
+
+[[mutant]]
+id = "soc_uart_window_alias"
+file = "rtl/soc_top.v"
+description = "The Day 11 fix is undone: serial-port registers repeat through the 4 KiB window."
+find = '''wire uart_reg_hit = sel_uart && (b_addr[11:4] == 8'h00);'''
+replace = '''wire uart_reg_hit = sel_uart;'''
+
+# ---------------------------------------------------------------- serial transmitter
+[[mutant]]
+id = "uart_stop_bit_low"
+file = "rtl/uart_tx.v"
+description = "Stop bit is driven low instead of high."
+find = '''tx    <= 1'b1;      // stop bit'''
+replace = '''tx    <= 1'b0;      // stop bit'''
+
+[[mutant]]
+id = "uart_first_bit_msb"
+file = "rtl/uart_tx.v"
+description = "First data bit sent is bit 7 instead of bit 0."
+find = '''tx      <= shreg[0];    // first data bit (LSB)'''
+replace = '''tx      <= shreg[7];    // first data bit (LSB)'''
+
+[[mutant]]
+id = "uart_always_ready"
+file = "rtl/uart_tx.v"
+description = "Ready is always 1, so bytes written while busy are silently dropped."
+find = '''assign ready = (state == IDLE);'''
+replace = '''assign ready = 1'b1;'''

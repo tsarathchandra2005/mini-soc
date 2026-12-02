@@ -1,0 +1,6 @@
+build/
+__pycache__/
+*.vcd
+# Personal notes and study material stay on the local machine only.
+SoC_Test_Framework_Textbook*.pdf
+*:Zone.Identifier

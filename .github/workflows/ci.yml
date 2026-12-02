@@ -1,0 +1,107 @@
+# Day 12: continuous integration.
+#
+# On every push and pull request GitHub starts a fresh Ubuntu 24.04 machine,
+# installs the same Ubuntu packages used on the development machine, and runs
+# every test platform. The result table appears on the run's summary page and
+# the reports (JSON, JUnit XML, logs) are kept as a downloadable artifact.
+#
+# The mutation analysis (Day 11) takes several minutes, so it runs only once a
+# week and when started by hand: Actions tab -> CI -> Run workflow -> tick
+# "Also run the mutation analysis".
+
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      mutate:
+        description: "Also run the mutation analysis (several minutes)"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "0 3 * * 1"        # every Monday 03:00 UTC: full run including mutation
+
+permissions:
+  contents: read
+
+concurrency:                   # a newer push cancels an older run of the same branch
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and run all test platforms
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Install the tools (same Ubuntu packages as the development machine)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            make gcc g++ python3 gcc-riscv64-unknown-elf qemu-system-misc verilator
+
+      - name: Show tool versions
+        run: |
+          riscv64-unknown-elf-gcc --version | head -n 1
+          qemu-system-riscv32 --version | head -n 1
+          verilator --version
+          python3 --version
+
+      - name: Register specification is consistent with generated files and Verilog
+        run: make regs-check
+
+      - name: Python unit tests
+        run: make tools-test
+
+      - name: All test platforms
+        run: python3 tools/run_all.py --markdown "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: |
+            build/results.json
+            build/junit.xml
+            build/logs/
+          if-no-files-found: ignore
+
+  mutation:
+    name: Mutation analysis (bug injection)
+    needs: test
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mutate)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Install the tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            make gcc g++ python3 gcc-riscv64-unknown-elf qemu-system-misc verilator
+
+      - name: Inject every mutant and run the hardware tests
+        run: python3 tools/mutate.py --jobs 4 --fail-under 90
+
+      - name: Show the mutation report
+        if: always()
+        run: |
+          if [ -f build/mutation/report.md ]; then
+            cat build/mutation/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep the mutation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report
+          path: build/mutation/
+          if-no-files-found: ignore
