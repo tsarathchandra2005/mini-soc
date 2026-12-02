@@ -161,6 +161,20 @@ Killing it needs a stand-alone arbiter testbench with back-to-back requests.
   written first, failed, then the decoder was fixed and the rule recorded in
   the register specification.
 
+### Waveform: the UART transmitter
+
+![UART transmitter waveform in GTKWave](docs/waves/uart_tx_frame.png)
+
+Verilator trace of `tb/tb_uart_tx.cpp`, viewed in GTKWave (`make wave`). After
+reset the testbench sends 0x00, 0xFF and 0x55 back to back. For each byte,
+`valid` pulses once, `ready` drops for the whole frame, and `state` steps
+START (1), DATA (2), STOP (3). `tx` sends a 0 start bit, the eight data bits
+least significant first, and a 1 stop bit; for 0x55 this is the alternating
+1, 0, 1, 0 pattern. `shreg` shifts right once per bit (FF, 7F, 3F, ... and
+55, 2A, 15, ...) while `bit_idx` counts 0 to 7. Each bit lasts
+`CLKS_PER_BIT` = 16 clock cycles, so a frame is 160 cycles (the time axis
+counts half clock cycles).
+
 ## Repository layout
 
 ```
@@ -171,7 +185,7 @@ fw/host/      host platform for the framework self-test
 rtl/          Verilog: SoC top level, DMA engine, UART; PicoRV32 (third party)
 tb/           Verilator C++ testbenches
 tools/        register generator and model, test runner, mutation tool, unit tests
-docs/         generated register documentation; demo script
+docs/         generated register documentation; demo script; waveform screenshots
 .github/      continuous integration workflow
 ```
 
