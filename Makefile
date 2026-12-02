@@ -65,7 +65,7 @@ sim: $(SIM_EXE)
 > $(SIM_EXE)
 
 wave: sim
-> gtkwave build/uart_tx.vcd
+> gtkwave build/uart_tx.vcd docs/waves/uart_tx.gtkw
 
 # ---------- your own system-on-chip (Days 4 and 6) ----------
 SOC_ARCH   = -march=rv32im -mabi=ilp32

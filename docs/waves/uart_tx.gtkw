@@ -1,0 +1,27 @@
+[*]
+[*] GTKWave Analyzer v3.3.116 (w)1999-2023 BSI
+[*] Layout for build/uart_tx.vcd: open with  make wave
+[*]
+[dumpfile] "build/uart_tx.vcd"
+[timestart] 0
+[size] 1920 985
+*-7.123907 4 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1
+[treeopen] TOP.
+[sst_width] 297
+[signals_width] 134
+[sst_expanded] 1
+[sst_vpaned_height] 291
+@28
+TOP.uart_tx.clk
+TOP.uart_tx.rst_n
+TOP.uart_tx.valid
+TOP.uart_tx.ready
+TOP.uart_tx.tx
+@22
+TOP.uart_tx.data[7:0]
+TOP.uart_tx.state[1:0]
+TOP.uart_tx.bit_idx[2:0]
+TOP.uart_tx.shreg[7:0]
+TOP.uart_tx.clk_cnt[15:0]
+[pattern_trace] 1
+[pattern_trace] 0
